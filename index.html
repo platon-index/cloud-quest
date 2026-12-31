@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#14202b">
+<title>クラウド冒険記</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<div id="radio" hidden><div><b></b><button type="button" aria-label="ラジオを閉じる">×</button></div><audio controls preload="none"></audio></div>
+<script src="data.js"></script>
+<script src="episodes.js"></script>
+<script src="sprites.js"></script>
+<script src="sprites2.js"></script>
+<script src="radio.js"></script>
+<script src="game.js"></script>
+<script>if (location.protocol.startsWith("http") && navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+</body>
+</html>
