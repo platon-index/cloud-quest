@@ -1,5 +1,5 @@
 // オフラインでも遊べるように、ゲーム一式を端末に置く。VERSION は tools/build_app.py が書き換える
-const VERSION = "330d113539", GAME = "cloud-quest-" + VERSION, AUDIO = "cloud-quest-audio";
+const VERSION = "59702e809c", GAME = "cloud-quest-" + VERSION, AUDIO = "cloud-quest-audio";
 const FILES = ["./", "index.html", "style.css", "data.js", "episodes.js", "sprites.js", "sprites2.js", "radio.js", "game.js", "manifest.webmanifest", "icons/192.png", "icons/512.png", "icons/180.png"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(GAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));

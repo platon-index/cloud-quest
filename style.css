@@ -88,5 +88,6 @@ audio { width: 100%; margin-top: 8px; }
 #radio button { min-width: 44px; min-height: 36px; background: none; border: 2px solid var(--line); border-radius: 6px; }
 #radio[hidden] { display: none; }
 #radio audio { margin-top: 4px; height: 40px; display: block; }
+#radio audio[hidden] { display: none; }
 .ep { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 .zone.king:not(:disabled) { border-color: var(--gold); background: #4a3f22; }

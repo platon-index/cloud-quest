@@ -2,23 +2,61 @@
 (function () {
   "use strict";
   const KEY = "cloud-quest-radio-v1", STORE = "cloud-quest-audio", EPS = window.EPISODES || [];
-  const box = document.getElementById("radio"), title = box.querySelector("b"), au = box.querySelector("audio");
+  const box = document.getElementById("radio"), title = box.querySelector("b"), [a1, a2] = box.querySelectorAll("audio");
+  let au = a1, spare = a2; // au: 聞いている話。spare: 次の話の準備用
   let R = { done: {}, at: {} }, cur = null, last = 0;
   try { R = Object.assign(R, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 記録なしで続ける */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) { /* 記録なしで続ける */ } };
   // 大きさを付けて、作り直した音声を別のものとして扱う
   const url = e => `${window.AUDIO_BASE}${e.file}?v=${e.size}`, full = e => new URL(url(e), location).href;
 
-  function play(id) {
-    cur = EPS.find(e => e.id === id); box.hidden = false; title.textContent = `${cur.no} ${cur.title}`;
-    au.src = url(cur); const at = R.at[id] || 0;
-    au.onloadedmetadata = () => { if (at > 5 && at < au.duration - 10) au.currentTime = at; };
-    au.play().catch(() => { /* 失敗は onerror で知らせる */ });
+  // 画面を消している間に再生が一度でも途切れると、スマホが音を止めることがある。
+  // そこで再生部分を2つ使い、今の話の最後の無音（TAIL秒以上ある）の間に、次の話を始めておく
+  const AHEAD = 60, TAIL = 2.5;
+  let ready = null, starting = false; // ready: spareに読み込んだ次の話。starting: その再生を始めている途中
+  const next = () => EPS[EPS.indexOf(cur) + 1];
+
+  function load(el, e) {
+    const at = R.at[e.id] || 0;
+    el.onloadedmetadata = () => { if (at > 5 && at < el.duration - 10) el.currentTime = at; };
+    el.preload = "auto"; el.src = url(e);
+  }
+  function unload(el) { el.onloadedmetadata = null; el.pause(); el.removeAttribute("src"); el.load(); }
+  function show(e) {
+    cur = e; last = 0; box.hidden = false; title.textContent = `${e.no} ${e.title}`; au.hidden = false; spare.hidden = true;
     if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: title.textContent, artist: "OCI設計ラジオ" });
   }
-  au.ontimeupdate = () => { if (cur && Math.abs(au.currentTime - last) > 5) { last = au.currentTime; R.at[cur.id] = last; save(); } };
-  au.onended = () => { R.done[cur.id] = true; R.at[cur.id] = 0; save(); const n = EPS[EPS.indexOf(cur) + 1]; if (n) play(n.id); render(); };
-  au.onerror = () => { if (cur) title.textContent = `${cur.no}を再生できませんでした。通信か、音声ファイルを確認してください。`; };
+  function dropNext() { ready = null; starting = false; unload(spare); }
+  function play(id) {
+    dropNext(); const e = EPS.find(x => x.id === id);
+    load(au, e); show(e); au.play().catch(() => { /* 失敗は onerror で知らせる */ });
+  }
+  const finish = () => { R.done[cur.id] = true; R.at[cur.id] = 0; save(); };
+  function startNext() {
+    const e = ready; starting = true;
+    spare.play().then(() => {
+      if (ready !== e) return; // 待つ間に、別の話が選ばれた
+      finish(); [au, spare] = [spare, au]; ready = null; starting = false; show(e); render();
+    }).catch(() => { if (ready !== e) return; dropNext(); if (au.ended) play(e.id); });
+  }
+  for (const el of [au, spare]) {
+    el.ontimeupdate = () => {
+      if (el !== au || !cur) return;
+      const left = au.duration - au.currentTime, n = next();
+      if (left > TAIL && Math.abs(au.currentTime - last) > 5) { last = au.currentTime; R.at[cur.id] = last; save(); }
+      if (!n || au.paused || starting) return;
+      if (left < AHEAD && !ready) { ready = n; load(spare, n); }
+      if (left < TAIL && ready) startNext();
+    };
+    el.onended = () => {
+      if (el !== au) { if (!ready) unload(el); return; } // 次の話に移ったあとの、前の話の終わり
+      finish(); const n = next(); if (n && !starting) play(n.id); render();
+    };
+    el.onerror = () => {
+      if (el === au && cur) title.textContent = `${cur.no}を再生できませんでした。通信か、音声ファイルを確認してください。`;
+      else if (ready && !starting) ready = null; // 先読みの失敗。次の機会に読み込み直す
+    };
+  }
 
   // 端末への保存は、アプリとして配信したときだけ使える
   const canStore = () => "caches" in window && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
@@ -60,5 +98,5 @@
   const refresh = async () => { if (canStore()) { kept = await stored(); render(); } };
   window.RADIO = { panel, refresh, onchange() {}, count: EPS.length, heard: () => EPS.filter(e => R.done[e.id]).length };
   // 閉じるボタンで再生をやめる
-  box.querySelector("button").addEventListener("click", () => { au.pause(); box.hidden = true; });
+  box.querySelector("button").addEventListener("click", () => { au.pause(); dropNext(); box.hidden = true; });
 })();
