@@ -4,7 +4,7 @@
   const KEY = "cloud-quest-radio-v1", STORE = "cloud-quest-audio", EPS = window.EPISODES || [];
   const box = document.getElementById("radio"), title = box.querySelector("b"), [a1, a2] = box.querySelectorAll("audio");
   let au = a1, spare = a2; // au: 聞いている話。spare: 次の話の準備用
-  let R = { done: {}, at: {} }, cur = null, last = 0;
+  let R = { done: {}, at: {}, rate: 1 }, cur = null, last = 0;
   try { R = Object.assign(R, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 記録なしで続ける */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) { /* 記録なしで続ける */ } };
   // 大きさを付けて、作り直した音声を別のものとして扱う
@@ -16,8 +16,8 @@
   let ready = null, starting = false; // ready: spareに読み込んだ次の話。starting: その再生を始めている途中
   const next = () => EPS[EPS.indexOf(cur) + 1];
 
-  function load(el, e) {
-    const at = R.at[e.id] || 0;
+  // at: 始める位置。自分で選んだ話は続きから、自動で進んだ話は最初から始める
+  function load(el, e, at) {
     el.onloadedmetadata = () => { if (at > 5 && at < el.duration - 10) el.currentTime = at; };
     el.preload = "auto"; el.src = url(e);
   }
@@ -27,9 +27,9 @@
     if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: title.textContent, artist: "OCI設計ラジオ" });
   }
   function dropNext() { ready = null; starting = false; unload(spare); }
-  function play(id) {
+  function play(id, at = R.at[id] || 0) {
     dropNext(); const e = EPS.find(x => x.id === id);
-    load(au, e); show(e); au.play().catch(() => { /* 失敗は onerror で知らせる */ });
+    load(au, e, at); show(e); au.play().catch(() => { /* 失敗は onerror で知らせる */ });
   }
   const finish = () => { R.done[cur.id] = true; R.at[cur.id] = 0; save(); };
   function startNext() {
@@ -37,20 +37,24 @@
     spare.play().then(() => {
       if (ready !== e) return; // 待つ間に、別の話が選ばれた
       finish(); [au, spare] = [spare, au]; ready = null; starting = false; show(e); render();
-    }).catch(() => { if (ready !== e) return; dropNext(); if (au.ended) play(e.id); });
+    }).catch(() => { if (ready !== e) return; dropNext(); if (au.ended) play(e.id, 0); });
   }
+  // 読み込み直すと速さは defaultPlaybackRate に戻るので、両方の再生部分にそろえておく
+  const setRate = () => { for (const el of [au, spare]) { el.defaultPlaybackRate = R.rate; if (el.playbackRate !== R.rate) el.playbackRate = R.rate; } };
+  setRate();
   for (const el of [au, spare]) {
+    el.onratechange = () => { if (el === au && el.playbackRate > 0 && el.playbackRate !== R.rate) { R.rate = el.playbackRate; save(); setRate(); } };
     el.ontimeupdate = () => {
       if (el !== au || !cur) return;
       const left = au.duration - au.currentTime, n = next();
       if (left > TAIL && Math.abs(au.currentTime - last) > 5) { last = au.currentTime; R.at[cur.id] = last; save(); }
       if (!n || au.paused || starting) return;
-      if (left < AHEAD && !ready) { ready = n; load(spare, n); }
+      if (left < AHEAD && !ready) { ready = n; load(spare, n, 0); }
       if (left < TAIL && ready) startNext();
     };
     el.onended = () => {
       if (el !== au) { if (!ready) unload(el); return; } // 次の話に移ったあとの、前の話の終わり
-      finish(); const n = next(); if (n && !starting) play(n.id); render();
+      finish(); const n = next(); if (n && !starting) play(n.id, 0); render();
     };
     el.onerror = () => {
       if (el === au && cur) title.textContent = `${cur.no}を再生できませんでした。通信か、音声ファイルを確認してください。`;
