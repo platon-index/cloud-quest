@@ -199,10 +199,11 @@
     const ok = id === Q[b.q].answer;
     b.chosen = id; const grown = record(b.q, ok);
     r.events = grown.filter(x => x.type);
-    let dealt = 0;
+    let dealt = 0, lvUp = 0;
     if (ok) {
       const lv = Math.max(...Q[b.q].services.map(level));
       dealt = (10 + lv + b.combo * (2 + (r.relics.includes("flag") ? 2 : 0)) + b.bet * 12) * b.mult + skill("dmg") + (b.kind !== "battle" ? skill("big") : 0) + (b.rematch ? skill("again") : 0);
+      lvUp = lv * b.mult;
       r.hp = Math.min(r.max, r.hp + skill("right"));
       b.combo++; r.right++; b.hp = Math.max(0, b.hp - dealt);
     } else { if (skill("keep") && !b.kept) b.kept = true; else b.combo = 0; if (!r.missed.includes(b.q)) r.missed.push(b.q); }
@@ -218,7 +219,7 @@
       r.hp = Math.max(0, r.hp - hurt);
       if (!r.hp && skill("endure") && !r.endured) { r.endured = true; r.hp = 1; }
     }
-    b.log = { ok, dealt, hurt, blocked, grown, endured: r.endured && r.hp === 1 && hurt > 0 };
+    b.log = { ok, dealt, lvUp, hurt, blocked, grown, endured: r.endured && r.hp === 1 && hurt > 0 };
     if (b.hp <= 0) S.foes[b.name] = (S.foes[b.name] || 0) + 1;
     play8(ok ? "ok" : "ng");
     fx = ok ? "foe" : "me";
@@ -291,13 +292,14 @@
 
   const ALL = [...new Set(QUESTIONS.flatMap(q => q.services))];
   const starText = z => Object.keys(STARS).map(k => (S.stars[z] || []).includes(k) ? "★" : "☆").join("");
+  const LEVEL_NOTE = "仲間のサービスの問題に正解すると、その仲間のLvの分だけダメージが増えます（最大+5）。相棒にしていない仲間でも有効です。";
   function depart() {
     const z = place(dest), mine = ALL.filter(s => S.dex[s]);
     return [
       h("h1", {}, z.name + "へ出発"), h("p", { class: "gold stars" }, starText(z.id)),
       h("p", { class: "sub" }, "★の条件：" + (Object.entries(STARS).filter(([k]) => !(S.stars[z.id] || []).includes(k)).map(([, v]) => v).join("、") || "すべて達成")),
       z.id === "KING" ? h("p", {}, "4人と続けて戦う。敵は強いが、連続正解1から始まり、連続正解は次の戦いにも引き継がれる。旅の道具を2つ持って出発する。") : null,
-      h("h2", {}, "相棒をえらぶ"),
+      h("h2", {}, "相棒をえらぶ"), h("p", { class: "sub" }, "特技が使えるのは、えらんだ相棒だけです。" + LEVEL_NOTE),
       mine.length ? h("div", { class: "heroes" }, mine.map(s => h("button", { class: S.buddy === s ? "on" : "", "aria-pressed": String(S.buddy === s), onclick: () => { S.buddy = S.buddy === s ? null : s; save(); render(); } }, SPRITES.pal(s, level(s), 2), h("b", {}, SPRITES.info(s).nick), h("span", { class: "sub" }, SKILL[s] ? skillText(s) : "")))) : h("p", { class: "sub" }, "まだ仲間がいません。冒険中に正解すると、そのサービスが仲間になります。"),
       h("h2", {}, "縛りをえらぶ（なしでもよい）"),
       Object.entries(VOWS).map(([k, v]) => h("button", { class: "btn vow" + (S.vows.includes(k) ? " on" : ""), "aria-pressed": String(S.vows.includes(k)), onclick: () => { S.vows = S.vows.includes(k) ? S.vows.filter(x => x !== k) : [...S.vows, k]; save(); render(); } }, h("b", {}, (S.vows.includes(k) ? "■ " : "□ ") + v.name), h("br"), h("span", { class: "sub" }, v.text))),
@@ -335,12 +337,12 @@
   function dex() {
     return [
       h("h1", {}, "図鑑"), h("h2", {}, `仲間 ${Object.keys(S.dex).length}/${ALL.length}`),
-      h("p", { class: "sub" }, "正解したサービスが仲間になり、正解を重ねると育ちます。Lv3でリボン、Lv5で王冠。負けても減りません。"),
+      h("p", { class: "sub" }, "正解したサービスが仲間になり、正解を重ねると育ちます。Lv3でリボン、Lv5で王冠。負けても減りません。"), h("p", { class: "sub" }, LEVEL_NOTE),
       ALL.map(s => {
         const n = S.dex[s] || 0, lv = level(s), i = SPRITES.info(s);
         return h("div", { class: "panel dex" }, h("div", { class: n ? "" : "shade" }, SPRITES.pal(s, lv, 3)),
           n ? h("div", {}, h("b", {}, i.nick), h("span", { class: "gold num" }, `  Lv ${lv}`), h("p", { class: "sub" }, `${s} ・ ${i.kind}`), bar(lv >= 5 ? 1 : n - lv * lv, lv >= 5 ? 1 : next(s) - lv * lv, "xp"),
-            h("p", { class: "sub" }, `特技：${skillText(s)}`)) : h("div", {}, h("b", {}, "？？？"), h("p", { class: "sub" }, "まだ出会っていない")));
+            h("p", { class: "sub" }, `特技：${skillText(s)}`), lv ? h("p", { class: "sub num" }, `Lvの効果：${s}の問題でダメージ+${lv}`) : null) : h("div", {}, h("b", {}, "？？？"), h("p", { class: "sub" }, "まだ出会っていない")));
       }),
       h("h2", {}, `敵 ${Object.keys(S.foes).length}/${Object.keys(SPRITES.FOES).length}`),
       h("div", { class: "heroes" }, Object.keys(SPRITES.FOES).map(f => h("div", { class: "card" }, h("div", { class: S.foes[f] ? "" : "shade" }, SPRITES.foe(f, 2)), S.foes[f] ? f : "？？？", S.foes[f] ? h("span", { class: "sub num" }, `${S.foes[f]}回`) : null))),
@@ -399,7 +401,7 @@
         h("div", { class: "grow" }, h("span", { class: "sub" }, `${b.name} ${b.hp}/${b.max}`), bar(b.hp, b.max, "foebar"))),
       h("div", { class: "stage" }, SPRITES.scene(sceneOf(r)), me, r.buddy ? h("div", { class: "pal" }, SPRITES.pal(r.buddy, level(r.buddy), 2)) : null, foe),
       done ? h("div", { class: "panel", role: "status" },
-        h("b", { class: log.ok ? "good" : "bad" }, log.ok ? `正解！ ${log.dealt}ダメージ` : "ちがう！ 攻撃は効かなかった"),
+        h("b", { class: log.ok ? "good" : "bad" }, log.ok ? `正解！ ${log.dealt}ダメージ${log.lvUp ? `（うち仲間のLvで+${log.lvUp}）` : ""}` : "ちがう！ 攻撃は効かなかった"),
         h("p", { class: "sub num" }, b.hp <= 0 ? `${b.name}をたおした！` : `敵の攻撃。${log.blocked ? `ブロックで${log.blocked}防ぎ、` : ""}${log.hurt}ダメージを受けた。${log.endured ? "相棒のおかげで、HP1で耐えた！" : ""}`),
         (log.grown || []).map(x => h("div", { class: "row grow1" }, SPRITES.pal(x.s, level(x.s), 1), h("span", { class: "sub num" }, SPRITES.info(x.s).nick), h("div", { class: "grow" }, bar(level(x.s) >= 5 ? 1 : S.dex[x.s] - level(x.s) ** 2, level(x.s) >= 5 ? 1 : next(x.s) - level(x.s) ** 2, "xp")), h("span", { class: "sub num" }, `Lv ${level(x.s)}`))),
         btn(r.hp <= 0 || b.hp <= 0 ? "結果へ" : "次のターン", afterAnswer, "main")) :
